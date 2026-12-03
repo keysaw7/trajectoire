@@ -1153,6 +1153,18 @@ function openPicker(input) {
   try { input.showPicker(); } catch { input.focus(); input.click(); }
 }
 
+/* Tant que le calendrier natif est ouvert, son champ ne doit pas être reconstruit : iOS le
+ * referme aussitôt. Or iOS remplit un champ vide avec la date du jour dès l'ouverture (et envoie
+ * « change »), et la barre de Safari qui bouge déclenche le ResizeObserver. On enregistre donc la
+ * date tout de suite, mais on ne redessine qu'à la fermeture du calendrier (blur). */
+let pickerRender = false;
+const pickerOpen = () => !!document.activeElement?.classList?.contains('date-input');
+
+function renderAfterPicker() {
+  if (pickerOpen()) { pickerRender = true; return true; }
+  return false;
+}
+
 const ICON_CAL =
   '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 
@@ -1398,7 +1410,14 @@ function nodeEl(g, id, n, { label, text, placeholder, actions, data }) {
       if ((input.value || null) === (data.deadline || null)) return;
       data.deadline = input.value || null;
       touch(g);
-      renderAll();
+      if (document.activeElement === input) pickerRender = true;
+      else renderAll();
+    });
+    input.addEventListener('blur', () => {
+      if (!pickerRender) return;
+      pickerRender = false;
+      // après le blur, pour ne pas reconstruire le champ pendant son propre événement
+      setTimeout(() => { if (!pickerOpen()) renderAll(); else pickerRender = true; });
     });
 
     if (data.deadline) {
@@ -1727,7 +1746,7 @@ let resizeTimer;
 new ResizeObserver(() => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    if (!signedIn || drag || moving) return;
+    if (!signedIn || drag || moving || renderAfterPicker()) return;
     const active = document.activeElement?.closest?.('.node')?.dataset.id;
     renderBoard();
     if (active) focusNode(active);
@@ -1737,7 +1756,7 @@ new ResizeObserver(() => {
 // La taille des bulles dépend de la police : on remesure une fois qu'elle est chargée.
 document.fonts?.ready.then(() => {
   sizeCache.clear();
-  if (signedIn && !drag && !moving && !document.activeElement?.closest?.('.node')) renderBoard();
+  if (signedIn && !drag && !moving && !renderAfterPicker() && !document.activeElement?.closest?.('.node')) renderBoard();
 });
 
 /* ---------- Comptes : connexion, inscription, déconnexion ---------- */
