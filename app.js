@@ -97,6 +97,7 @@ function createGoal() {
   state.currentId = g.id;
   save();
   closeMenu();
+  closeProfile();
   renderAll();
   focusNode(GOAL);
 }
@@ -105,6 +106,7 @@ function selectGoal(id) {
   state.currentId = id;
   save();
   closeMenu();
+  closeProfile();
   renderAll();
 }
 
@@ -1101,6 +1103,8 @@ function toggleDone(g, data, el) {
     return;
   }
   data.done = !data.done;
+  if (data.done) data.doneAt = Date.now();
+  else delete data.doneAt;
   riseFor = data.done ? data : null;
   touch(g);
   renderAll();
@@ -1591,7 +1595,7 @@ board.addEventListener('touchend', (e) => { if (e.touches.length < 2) pinch = nu
 
 // Raccourcis : Ctrl/Cmd + / − / 0, Maj + 1 pour tout voir
 window.addEventListener('keydown', (e) => {
-  if (!current()) return;
+  if (!current() || profileOpen()) return;
   const mod = e.metaKey || e.ctrlKey;
   const typing = document.activeElement?.isContentEditable || document.activeElement?.tagName === 'INPUT';
   if (mod && (e.key === '+' || e.key === '=')) { e.preventDefault(); animateZoom(zoomStep(1)); }
@@ -1644,6 +1648,7 @@ const authPassword = $('#authPassword');
 const authError = $('#authError');
 const authSubmit = $('#authSubmit');
 let authMode = 'login';
+let account = null; // { email, name, createdAt }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PW_RULES = {
@@ -1668,6 +1673,7 @@ function setAuthMode(mode) {
     ? 'Connecte-toi pour retrouver tes objectifs.'
     : 'Crée ton compte pour tracer tes trajectoires.';
   authSubmit.textContent = login ? 'Se connecter' : 'Créer mon compte';
+  $('#authNameField').hidden = login;
   authPassword.autocomplete = login ? 'current-password' : 'new-password';
   $('#pwRules').hidden = login;
   showAuthError('');
@@ -1690,7 +1696,9 @@ function showAuth(message = '') {
   canvas.innerHTML = '';
   $('#goalList').innerHTML = '';
   $('#emptyOrb').textContent = '';
-  $('#accountEmail').textContent = '';
+  account = null;
+  closeProfile();
+  for (const id of ['#accountName', '#accountEmail', '#accountAvatar']) $(id).textContent = '';
   document.body.classList.add('signed-out');
   closeMenu();
   auth.hidden = false;
@@ -1705,7 +1713,7 @@ function sessionExpired() {
   showAuth('Ta session a expiré : reconnecte-toi pour continuer.');
 }
 
-async function enterApp(email) {
+async function enterApp(user) {
   const res = await api('GET', '/api/state');
   if (!res.ok) { showAuth(res.status === 401 ? '' : 'Impossible de charger tes objectifs. Réessaie.'); return; }
   state = res.data && Array.isArray(res.data.goals) ? res.data : emptyState();
@@ -1728,13 +1736,15 @@ async function enterApp(email) {
   if (!current() && state.goals.length) state.currentId = state.goals[0].id;
 
   signedIn = true;
-  $('#accountEmail').textContent = email;
-  $('#accountEmail').title = email;
+  account = user;
+  renderAccount();
   auth.hidden = true;
   $('#authOrb').textContent = '';
   document.body.classList.remove('signed-out');
   authPassword.value = '';
+  $('#authName').value = '';
   renderAll();
+  syncProfileFromHash();
   if (imported || fixed) { dirty = true; flushSave(); }
   if (imported) flash('Les objectifs enregistrés sur cet appareil ont été ajoutés à ton compte');
 }
@@ -1742,12 +1752,16 @@ async function enterApp(email) {
 $('#tabLogin').addEventListener('click', () => setAuthMode('login'));
 $('#tabSignup').addEventListener('click', () => setAuthMode('signup'));
 authPassword.addEventListener('input', updateRules);
-$('#pwToggle').addEventListener('click', () => {
-  const show = authPassword.type === 'password';
-  authPassword.type = show ? 'text' : 'password';
-  $('#pwToggle').setAttribute('aria-pressed', String(show));
-  $('#pwToggle').setAttribute('aria-label', show ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
-});
+// Boutons « œil » : chacun montre ou masque le champ indiqué par data-for.
+for (const btn of document.querySelectorAll('.pw-toggle')) {
+  btn.addEventListener('click', () => {
+    const input = document.getElementById(btn.dataset.for);
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', String(show));
+    btn.setAttribute('aria-label', show ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+  });
+}
 
 authForm.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1764,27 +1778,306 @@ authForm.addEventListener('submit', async (e) => {
   authSubmit.disabled = true;
   const label = authSubmit.textContent;
   authSubmit.textContent = authMode === 'login' ? 'Connexion…' : 'Création du compte…';
-  const res = await api('POST', authMode === 'login' ? '/api/login' : '/api/signup', { email, password });
+  const body = authMode === 'login' ? { email, password } : { email, password, name: $('#authName').value };
+  const res = await api('POST', authMode === 'login' ? '/api/login' : '/api/signup', body);
   authSubmit.disabled = false;
   authSubmit.textContent = label;
   if (!res.ok) {
     showAuthError(res.data?.error || 'Le serveur ne répond pas. Réessaie dans un instant.');
     return;
   }
-  await enterApp(res.data.email);
+  await enterApp(res.data);
 });
 
-$('#logout').addEventListener('click', async () => {
+async function logout() {
   await flushSave();
   await api('POST', '/api/logout');
   authEmail.value = '';
   setAuthMode('login');
   showAuth();
+}
+$('#logout').addEventListener('click', logout);
+
+/* ---------- Profil : nom, progression, mot de passe, suppression du compte ---------- */
+
+const profile = $('#profile');
+const profileOpen = () => !profile.hidden;
+
+function initials(a) {
+  const src = (a.name || a.email.split('@')[0]).trim();
+  const parts = src.split(/[\s._-]+/).filter(Boolean);
+  const first = (w) => Array.from(w)[0] || '';
+  const letters = parts.length > 1 ? first(parts[0]) + first(parts[1]) : Array.from(src).slice(0, 2).join('');
+  return letters.toUpperCase();
+}
+
+function renderAccount() {
+  $('#accountName').textContent = account.name;
+  $('#accountEmail').textContent = account.email;
+  $('#accountAvatar').textContent = initials(account);
+  $('#openProfile').title = 'Mon profil';
+}
+
+function computeStats() {
+  const weekAgo = Date.now() - 7 * 864e5;
+  const st = { goals: state.goals.length, reached: 0, steps: 0, stepsDone: 0, week: 0, overdue: 0, soon: 0 };
+  for (const g of state.goals) {
+    const list = Object.values(g.steps);
+    st.steps += list.length;
+    st.stepsDone += list.filter((s) => s.done).length;
+    if (g.done) st.reached++;
+    for (const d of [g, ...list]) {
+      if (d.done && d.doneAt >= weekAgo) st.week++;
+      if (d.deadline && !d.done) {
+        const days = daysUntil(d.deadline);
+        if (days < 0) st.overdue++;
+        else if (days <= 7) st.soon++;
+      }
+    }
+  }
+  // chaque bulle compte : les étapes et l'objectif lui-même
+  st.bubbles = st.steps + st.goals;
+  st.bubblesDone = st.stepsDone + st.reached;
+  st.pct = st.bubbles ? Math.round((st.bubblesDone / st.bubbles) * 100) : 0;
+  return st;
+}
+
+const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+
+function figure(label, value, total, warn = false) {
+  const div = document.createElement('div');
+  if (warn) div.className = 'warn';
+  const dt = document.createElement('dt');
+  dt.textContent = label;
+  const dd = document.createElement('dd');
+  dd.textContent = value;
+  if (total !== undefined) {
+    const small = document.createElement('small');
+    small.textContent = ` / ${total}`;
+    dd.append(small);
+  }
+  div.append(dt, dd);
+  return div;
+}
+
+function renderProfile(animate) {
+  if (!account) return;
+  const name = $('#profileName');
+  name.textContent = account.name || 'Ajoute ton nom';
+  name.classList.toggle('unnamed', !account.name);
+  const since = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(new Date(account.createdAt || Date.now()));
+  const meta = $('#profileMeta');
+  meta.textContent = account.email;
+  meta.append(document.createElement('br'), `Membre depuis ${since}`);
+
+  const orb = $('#profileOrb');
+  if (!orb.firstChild) orb.append(makeWave(96, 96, account.email, false));
+
+  const st = computeStats();
+
+  // Progression : la part validée se remplit de la vague irisée.
+  const track = $('#journey .journey-track');
+  const fill = $('#journeyFill');
+  fill.textContent = '';
+  const w = track.clientWidth;
+  if (st.bubblesDone && w) {
+    const wave = makeWave(w, 44, `profil-${account.email}`, false);
+    wave.style.width = `${w}px`;
+    fill.append(wave);
+  }
+  if (animate) {
+    fill.style.transition = 'none';
+    fill.style.width = '0%';
+    void fill.offsetWidth;
+    fill.style.transition = '';
+  }
+  requestAnimationFrame(() => { fill.style.width = `${st.pct}%`; });
+
+  const label = $('#journeyLabel');
+  label.textContent = '';
+  if (!st.goals) {
+    label.textContent = 'Fixe un premier objectif : ta progression s’affichera ici.';
+  } else {
+    const strong = document.createElement('strong');
+    strong.textContent = `${st.pct} %`;
+    label.append(strong, ` de tes trajectoires validées : ${plural(st.bubblesDone, 'bulle', 'bulles')} sur ${st.bubbles}.`);
+  }
+
+  const figures = $('#figures');
+  figures.textContent = '';
+  figures.append(
+    figure('Objectifs atteints', st.reached, st.goals),
+    figure('Étapes validées', st.stepsDone, st.steps),
+    figure('Validées ces 7 derniers jours', st.week),
+    st.overdue
+      ? figure('Échéances dépassées', st.overdue, undefined, true)
+      : figure('Échéances dans les 7 jours', st.soon),
+  );
+
+  const list = $('#profileGoals');
+  list.textContent = '';
+  if (!st.goals) {
+    const li = document.createElement('li');
+    li.className = 'profile-empty';
+    li.textContent = 'Aucun objectif pour l’instant.';
+    list.append(li);
+  }
+  for (const g of state.goals) {
+    const steps = Object.values(g.steps);
+    const n = steps.length;
+    const done = steps.filter((x) => x.done).length;
+    const late = [g, ...steps].some((d) => d.deadline && !d.done && daysUntil(d.deadline) < 0);
+
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const title = document.createElement('span');
+    title.className = 'pg-title' + (g.title.trim() ? '' : ' untitled');
+    title.textContent = g.title.trim() || 'Objectif sans titre';
+    const info = document.createElement('span');
+    info.className = 'pg-state' + (g.done ? ' reached' : late ? ' overdue' : '');
+    info.textContent = g.done
+      ? 'Atteint'
+      : (n ? `${done} sur ${plural(n, 'étape', 'étapes')}` : 'Aucune étape')
+        + (late ? ' · en retard' : g.deadline ? ` · ${formatDate(g.deadline)}` : '');
+    const bar = document.createElement('span');
+    bar.className = 'pg-bar';
+    const barFill = document.createElement('span');
+    barFill.style.width = (g.done ? 100 : n ? (done / n) * 100 : 0) + '%';
+    bar.append(barFill);
+    btn.append(title, info, bar);
+    btn.addEventListener('click', () => selectGoal(g.id));
+    li.append(btn);
+    list.append(li);
+  }
+
+  $('#nameInput').value = account.name;
+  $('#pwUser').value = account.email;
+}
+
+function showProfile() {
+  if (!signedIn) return;
+  const wasOpen = profileOpen();
+  profile.hidden = false;
+  document.body.classList.add('profile-open');
+  closeMenu();
+  renderProfile(!wasOpen);
+  if (!wasOpen) {
+    profile.scrollTop = 0;
+    profile.focus({ preventScroll: true }); // pour le clavier (Tab, défilement), sans halo sur un bouton
+  }
+}
+
+function hideProfile() {
+  if (profile.hidden) return;
+  profile.hidden = true;
+  document.body.classList.remove('profile-open');
+  // les vagues du profil s'arrêtent (elles quittent la page)
+  $('#profileOrb').textContent = '';
+  $('#journeyFill').textContent = '';
+  for (const id of ['#pwMsg', '#deleteMsg']) $(id).hidden = true;
+  for (const id of ['#pwCurrent', '#pwNext', '#deletePassword']) $(id).value = '';
+  $('#dangerZone').open = false;
+}
+
+function openProfile() {
+  if (location.hash === '#profil') showProfile();
+  else location.hash = 'profil'; // le bouton « retour » du navigateur referme le profil
+}
+
+function closeProfile() {
+  if (location.hash === '#profil') history.replaceState(null, '', location.pathname + location.search);
+  hideProfile();
+}
+
+function syncProfileFromHash() {
+  if (signedIn && location.hash === '#profil') showProfile();
+  else hideProfile();
+}
+
+window.addEventListener('hashchange', syncProfileFromHash);
+$('#openProfile').addEventListener('click', openProfile);
+$('#closeProfile').addEventListener('click', closeProfile);
+$('#profileName').addEventListener('click', () => { if (!account?.name) $('#nameInput').focus(); });
+$('#profileLogout').addEventListener('click', logout);
+profile.addEventListener('click', closeMenu);
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && profileOpen() && !document.body.classList.contains('menu-open')) closeProfile();
+});
+let profileResize = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(profileResize);
+  profileResize = setTimeout(() => { if (profileOpen()) renderProfile(false); }, 150);
+});
+
+function setMsg(el, text, ok = false) {
+  el.textContent = text;
+  el.classList.toggle('ok', ok);
+  el.hidden = !text;
+}
+
+$('#nameForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('#nameSave');
+  btn.disabled = true;
+  const res = await api('PATCH', '/api/profile', { name: $('#nameInput').value });
+  btn.disabled = false;
+  if (res.status === 401) { sessionExpired(); return; }
+  if (!res.ok) { flash(res.data?.error || 'Impossible d’enregistrer ton nom pour l’instant'); return; }
+  account = res.data;
+  renderAccount();
+  renderProfile(false);
+  btn.textContent = 'Enregistré';
+  setTimeout(() => { btn.textContent = 'Enregistrer'; }, 1600);
+});
+
+$('#pwNext').addEventListener('input', () => {
+  const p = $('#pwNext').value;
+  for (const li of $('#pwNextRules').children) li.classList.toggle('ok', PW_RULES[li.dataset.rule](p));
+});
+
+$('#pwForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('#pwMsg');
+  const current = $('#pwCurrent').value;
+  const next = $('#pwNext').value;
+  if (!current) { setMsg(msg, 'Saisis ton mot de passe actuel.'); $('#pwCurrent').focus(); return; }
+  if (!Object.values(PW_RULES).every((ok) => ok(next))) {
+    setMsg(msg, 'Le nouveau mot de passe ne respecte pas encore tous les critères.');
+    $('#pwNext').focus();
+    return;
+  }
+  const btn = $('#pwSave');
+  btn.disabled = true;
+  const res = await api('POST', '/api/password', { current, next });
+  btn.disabled = false;
+  if (res.status === 401) { sessionExpired(); return; }
+  if (!res.ok) { setMsg(msg, res.data?.error || 'Le serveur ne répond pas. Réessaie dans un instant.'); return; }
+  $('#pwCurrent').value = '';
+  $('#pwNext').value = '';
+  for (const li of $('#pwNextRules').children) li.classList.remove('ok');
+  setMsg(msg, 'Mot de passe changé. Tes autres appareils ont été déconnectés.', true);
+});
+
+$('#deleteForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('#deleteMsg');
+  const password = $('#deletePassword').value;
+  if (!password) { setMsg(msg, 'Saisis ton mot de passe pour confirmer.'); $('#deletePassword').focus(); return; }
+  // plus aucun enregistrement ne doit partir vers un compte qui disparaît
+  clearTimeout(saveTimer);
+  dirty = false;
+  const res = await api('DELETE', '/api/account', { password });
+  if (res.status === 401) { sessionExpired(); return; }
+  if (!res.ok) { setMsg(msg, res.data?.error || 'Le serveur ne répond pas. Réessaie dans un instant.'); return; }
+  authEmail.value = '';
+  setAuthMode('login');
+  showAuth('Ton compte et tes objectifs ont été supprimés.');
 });
 
 async function boot() {
   const me = await api('GET', '/api/me');
-  if (me.ok && me.data?.email) await enterApp(me.data.email);
+  if (me.ok && me.data?.email) await enterApp(me.data);
   else showAuth(me.status === 0 ? 'Le serveur ne répond pas. Lance-le avec « node serve.js ».' : '');
 }
 

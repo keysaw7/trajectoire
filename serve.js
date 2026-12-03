@@ -39,7 +39,7 @@ function writeJSON(file, value) {
   fs.renameSync(tmp, file);
 }
 
-const users = readJSON(USERS_FILE, {});       // id → { id, email, password, createdAt }
+const users = readJSON(USERS_FILE, {});       // id → { id, email, name, password, createdAt }
 const sessions = readJSON(SESSIONS_FILE, {}); // sha256(jeton) → { userId, expires }
 const saveUsers = () => writeJSON(USERS_FILE, users);
 const saveSessions = () => writeJSON(SESSIONS_FILE, sessions);
@@ -48,6 +48,13 @@ for (const [k, s] of Object.entries(sessions)) if (s.expires < Date.now()) delet
 saveSessions();
 
 const findUserByEmail = (email) => Object.values(users).find((u) => u.email === email) || null;
+/** Ce que le navigateur reçoit d'un compte (jamais le mot de passe). */
+const publicUser = (u) => ({ email: u.email, name: u.name || '', createdAt: u.createdAt });
+
+/** Nom affiché : espaces regroupés, sans caractères de contrôle, 60 caractères au plus. */
+function cleanName(v) {
+  return String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+}
 const stateFile = (userId) => path.join(STATES, `${userId}.json`);
 
 /* ---------- Règles ---------- */
@@ -129,6 +136,14 @@ function openSession(req, res, user) {
   res.setHeader('Set-Cookie', cookieHeader(req, token, SESSION_DAYS * 86400));
 }
 
+/** Ferme toutes les sessions d'un compte, sauf éventuellement celle de cette requête. */
+function closeOtherSessions(req, userId, keepCurrent) {
+  const token = parseCookies(req)[COOKIE];
+  const keep = keepCurrent && token ? tokenHash(token) : null;
+  for (const [k, s] of Object.entries(sessions)) if (s.userId === userId && k !== keep) delete sessions[k];
+  saveSessions();
+}
+
 function closeSession(req, res) {
   const token = parseCookies(req)[COOKIE];
   if (token && sessions[tokenHash(token)]) { delete sessions[tokenHash(token)]; saveSessions(); }
@@ -191,7 +206,7 @@ async function api(req, res, route) {
 
   if (route === '/api/me' && req.method === 'GET') {
     const user = sessionUser(req);
-    return send(res, 200, { email: user ? user.email : null }); // 200 dans les deux cas : pas d'erreur en console
+    return send(res, 200, user ? publicUser(user) : { email: null }); // 200 dans les deux cas : pas d'erreur en console
   }
 
   if (route === '/api/signup' && req.method === 'POST') {
@@ -201,12 +216,12 @@ async function api(req, res, route) {
     const missing = passwordProblems(body.password);
     if (missing.length) return send(res, 400, { error: `Mot de passe trop faible : il manque ${missing.join(', ')}.` });
     if (findUserByEmail(email)) return send(res, 409, { error: 'Un compte existe déjà avec cet e-mail.' });
-    const user = { id: 'u' + crypto.randomBytes(9).toString('base64url'), email, password: await hashPassword(body.password), createdAt: Date.now() };
+    const user = { id: 'u' + crypto.randomBytes(9).toString('base64url'), email, name: cleanName(body.name), password: await hashPassword(body.password), createdAt: Date.now() };
     if (findUserByEmail(email)) return send(res, 409, { error: 'Un compte existe déjà avec cet e-mail.' });
     users[user.id] = user;
     saveUsers();
     openSession(req, res, user);
-    return send(res, 201, { email });
+    return send(res, 201, publicUser(user));
   }
 
   if (route === '/api/login' && req.method === 'POST') {
@@ -224,11 +239,61 @@ async function api(req, res, route) {
     }
     attempts.delete(key);
     openSession(req, res, user);
-    return send(res, 200, { email: user.email });
+    return send(res, 200, publicUser(user));
   }
 
   if (route === '/api/logout' && req.method === 'POST') {
     closeSession(req, res);
+    return send(res, 200, { ok: true });
+  }
+
+  if (route === '/api/profile' && req.method === 'PATCH') {
+    const user = sessionUser(req);
+    if (!user) return send(res, 401, { error: 'Non connecté.' });
+    const body = await readBody(req);
+    user.name = cleanName(body.name);
+    saveUsers();
+    return send(res, 200, publicUser(user));
+  }
+
+  // Changer de mot de passe : l'actuel est exigé ; les autres appareils sont déconnectés.
+  if (route === '/api/password' && req.method === 'POST') {
+    const user = sessionUser(req);
+    if (!user) return send(res, 401, { error: 'Non connecté.' });
+    const body = await readBody(req);
+    const key = `motdepasse|${user.id}`;
+    if (isLocked(key)) return send(res, 429, { error: 'Trop de tentatives. Réessaie dans 15 minutes.' });
+    if (!(await verifyPassword(String(body.current || ''), user.password))) {
+      recordFailure(key);
+      return send(res, 403, { error: 'Le mot de passe actuel est incorrect.' });
+    }
+    attempts.delete(key);
+    const missing = passwordProblems(body.next);
+    if (missing.length) return send(res, 400, { error: `Nouveau mot de passe trop faible : il manque ${missing.join(', ')}.` });
+    if (body.next === body.current) return send(res, 400, { error: 'Choisis un mot de passe différent de l’actuel.' });
+    user.password = await hashPassword(body.next);
+    saveUsers();
+    closeOtherSessions(req, user.id, true);
+    return send(res, 200, { ok: true });
+  }
+
+  // Supprimer son compte : mot de passe exigé ; le compte, ses objectifs et ses sessions disparaissent.
+  if (route === '/api/account' && req.method === 'DELETE') {
+    const user = sessionUser(req);
+    if (!user) return send(res, 401, { error: 'Non connecté.' });
+    const body = await readBody(req);
+    const key = `motdepasse|${user.id}`;
+    if (isLocked(key)) return send(res, 429, { error: 'Trop de tentatives. Réessaie dans 15 minutes.' });
+    if (!(await verifyPassword(String(body.password || ''), user.password))) {
+      recordFailure(key);
+      return send(res, 403, { error: 'Mot de passe incorrect.' });
+    }
+    attempts.delete(key);
+    closeOtherSessions(req, user.id, false);
+    delete users[user.id];
+    saveUsers();
+    fs.rmSync(stateFile(user.id), { force: true });
+    res.setHeader('Set-Cookie', cookieHeader(req, '', 0));
     return send(res, 200, { ok: true });
   }
 

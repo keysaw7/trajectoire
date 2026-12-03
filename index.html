@@ -18,7 +18,13 @@
     </button>
     <nav class="goal-list" id="goalList" aria-label="Mes objectifs"></nav>
     <div class="account">
-      <span class="account-email" id="accountEmail"></span>
+      <button class="account-open" id="openProfile" type="button" title="Mon profil">
+        <span class="avatar" id="accountAvatar" aria-hidden="true"></span>
+        <span class="account-id">
+          <span class="account-name" id="accountName"></span>
+          <span class="account-email" id="accountEmail"></span>
+        </span>
+      </button>
       <button class="account-logout" id="logout" type="button" title="Se déconnecter" aria-label="Se déconnecter">
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M6.5 2.5h-3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3M10.5 11l3-3-3-3M13.5 8H6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
@@ -59,6 +65,93 @@
     </button>
   </main>
 
+  <section class="profile" id="profile" hidden tabindex="-1" aria-labelledby="profileName">
+    <div class="profile-inner">
+      <button class="profile-close" id="closeProfile" type="button" aria-label="Fermer le profil" title="Retour aux objectifs (Échap)">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+
+      <header class="profile-head">
+        <div class="profile-orb" id="profileOrb" aria-hidden="true"></div>
+        <div class="profile-who">
+          <h1 class="profile-name" id="profileName"></h1>
+          <p class="profile-meta" id="profileMeta"></p>
+        </div>
+      </header>
+
+      <section class="profile-block" aria-labelledby="statsTitle">
+        <h2 id="statsTitle">Ta progression</h2>
+        <div class="journey" id="journey">
+          <div class="journey-track"><div class="journey-fill" id="journeyFill"></div></div>
+          <p class="journey-label" id="journeyLabel"></p>
+        </div>
+        <dl class="figures" id="figures"></dl>
+      </section>
+
+      <section class="profile-block" aria-labelledby="goalsTitle">
+        <h2 id="goalsTitle">Tes objectifs</h2>
+        <ul class="profile-goals" id="profileGoals"></ul>
+      </section>
+
+      <section class="profile-block" aria-labelledby="nameTitle">
+        <h2 id="nameTitle">Ton nom</h2>
+        <form class="inline-form" id="nameForm" novalidate>
+          <label class="field">
+            <span>Nom affiché</span>
+            <input id="nameInput" name="name" type="text" maxlength="60" autocomplete="name" placeholder="Comment veux-tu qu’on t’appelle ?">
+          </label>
+          <button class="btn-soft" id="nameSave" type="submit">Enregistrer</button>
+        </form>
+      </section>
+
+      <section class="profile-block" aria-labelledby="pwTitle">
+        <h2 id="pwTitle">Mot de passe</h2>
+        <form class="profile-form" id="pwForm" novalidate>
+          <input type="text" name="username" autocomplete="username" id="pwUser" hidden>
+          <label class="field">
+            <span>Mot de passe actuel</span>
+            <span class="pw">
+              <input id="pwCurrent" type="password" autocomplete="current-password">
+              <button class="pw-toggle" type="button" data-for="pwCurrent" aria-label="Afficher le mot de passe" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+            </span>
+          </label>
+          <label class="field">
+            <span>Nouveau mot de passe</span>
+            <span class="pw">
+              <input id="pwNext" type="password" autocomplete="new-password">
+              <button class="pw-toggle" type="button" data-for="pwNext" aria-label="Afficher le mot de passe" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+            </span>
+          </label>
+          <ul class="pw-rules" id="pwNextRules" aria-label="Critères du mot de passe">
+            <li data-rule="len">8 caractères minimum</li>
+            <li data-rule="lower">Une minuscule</li>
+            <li data-rule="upper">Une majuscule</li>
+            <li data-rule="digit">Un chiffre</li>
+            <li data-rule="special">Un caractère spécial</li>
+          </ul>
+          <p class="form-msg" id="pwMsg" role="status" hidden></p>
+          <button class="btn-soft" id="pwSave" type="submit">Changer le mot de passe</button>
+        </form>
+      </section>
+
+      <section class="profile-block profile-end">
+        <button class="btn-soft" id="profileLogout" type="button">Se déconnecter</button>
+        <details class="danger-zone" id="dangerZone">
+          <summary>Supprimer mon compte</summary>
+          <form class="profile-form" id="deleteForm" novalidate>
+            <p>Ton compte et tous tes objectifs seront effacés définitivement. Saisis ton mot de passe pour confirmer.</p>
+            <label class="field">
+              <span>Mot de passe</span>
+              <input id="deletePassword" type="password" autocomplete="current-password">
+            </label>
+            <p class="form-msg" id="deleteMsg" role="alert" hidden></p>
+            <button class="btn-danger" type="submit">Supprimer définitivement</button>
+          </form>
+        </details>
+      </section>
+    </div>
+  </section>
+
   <section class="auth" id="auth" hidden>
     <div class="auth-card">
       <div class="auth-orb" id="authOrb" aria-hidden="true"></div>
@@ -69,6 +162,10 @@
         <button type="button" role="tab" id="tabSignup" aria-selected="false">Créer un compte</button>
       </div>
       <form class="auth-form" id="authForm" novalidate>
+        <label class="field" id="authNameField" hidden>
+          <span>Nom <em>(facultatif)</em></span>
+          <input id="authName" name="name" type="text" maxlength="60" autocomplete="name">
+        </label>
         <label class="field">
           <span>E-mail</span>
           <input id="authEmail" name="email" type="email" autocomplete="email" inputmode="email" spellcheck="false" required>
@@ -77,7 +174,7 @@
           <span>Mot de passe</span>
           <span class="pw">
             <input id="authPassword" name="password" type="password" autocomplete="current-password" required>
-            <button class="pw-toggle" id="pwToggle" type="button" aria-label="Afficher le mot de passe" aria-pressed="false">
+            <button class="pw-toggle" id="pwToggle" type="button" data-for="authPassword" aria-label="Afficher le mot de passe" aria-pressed="false">
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
             </button>
           </span>
