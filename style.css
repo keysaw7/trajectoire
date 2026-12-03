@@ -74,6 +74,9 @@
 }
 
 html, body { height: 100%; overflow: hidden; } /* seul le tableau défile, jamais la page */
+/* La page elle-même ne zoome jamais (pincement, double toucher) : seul le canevas a un zoom,
+ * géré par l'app. Sinon, sur iPhone, la page reste agrandie et coupe les boutons fixes. */
+html { touch-action: pan-x pan-y; }
 
 body {
   margin: 0;

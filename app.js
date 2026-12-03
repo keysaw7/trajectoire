@@ -1678,6 +1678,18 @@ board.addEventListener('gesturechange', (e) => {
   setZoom(gestureFrom * e.scale, e.clientX, e.clientY);
 });
 
+// iOS : la page ne doit jamais zoomer d'elle-même (sinon les boutons fixes sortent de l'écran et,
+// dans l'app de l'écran d'accueil, rien ne permet de revenir). Pincer hors du tableau ne fait rien.
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+// Quand le clavier se ferme, iOS laisse parfois la page décalée vers le haut : on la remet en place.
+document.addEventListener('focusout', () => {
+  setTimeout(() => {
+    const el = document.activeElement;
+    if (el?.isContentEditable || el?.tagName === 'INPUT') return; // le clavier reste ouvert
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  }, 120);
+});
+
 // Pincer à deux doigts sur écran tactile
 let pinch = null;
 const touchDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);

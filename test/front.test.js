@@ -61,3 +61,11 @@ test('le manifeste de l’app installable est valide et ses icônes sont servies
     assert.ok(server.includes(`'${icon.src}': ['${icon.src.slice(1)}', 'image/png']`), `${icon.src} absent de PUBLIC`);
   }
 });
+
+test('la page ne zoome jamais d’elle-même sur iPhone (seul le canevas a un zoom)', () => {
+  // sans maximum-scale=1, iOS agrandit la page quand on édite un texte de moins de 16 px,
+  // et dans l'app de l'écran d'accueil on ne peut plus revenir : les boutons fixes sont coupés
+  assert.match(html, /<meta name="viewport" content="[^"]*maximum-scale=1[^"]*viewport-fit=cover/);
+  assert.match(read('style.css'), /html \{ touch-action: pan-x pan-y; \}/);
+  assert.match(js, /document\.addEventListener\('gesturestart', \(e\) => e\.preventDefault\(\)\)/);
+});
