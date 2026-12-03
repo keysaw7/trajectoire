@@ -31,7 +31,7 @@ Il n'y a pas encore de réinitialisation du mot de passe par e-mail.
 
 ## Lancer en local
 
-Il faut Node.js 20 ou plus. Aucune dépendance à installer.
+Il faut Node.js 22 ou plus. Aucune dépendance à installer.
 
 ```bash
 node serve.js
@@ -60,7 +60,7 @@ Les tests lancent le vrai serveur sur un port libre, avec un dossier de données
 - la reprise des données après un redémarrage ;
 - le refus de démarrer sur un fichier de données abîmé.
 
-La [CI GitHub](.github/workflows/ci.yml) les exécute à chaque push et à chaque pull request, sous Node 20 et 22. Elle vérifie aussi le script de déploiement avec ShellCheck.
+La [CI GitHub](.github/workflows/ci.yml) les exécute à chaque push et à chaque pull request, sous Node 22 et 24. Elle vérifie aussi le script de déploiement avec ShellCheck.
 
 ## Structure
 
