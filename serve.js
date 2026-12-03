@@ -30,8 +30,17 @@ const PUBLIC = {
 
 fs.mkdirSync(STATES, { recursive: true });
 
+/** Fichier absent → valeur par défaut. Fichier illisible ou abîmé → erreur : on ne repart jamais
+ *  d'une liste vide qui écraserait ensuite les comptes existants. */
 function readJSON(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (err) {
+    if (err.code === 'ENOENT') return fallback;
+    throw new Error(`Lecture impossible de ${file} (${err.code}) : vérifie les droits du dossier data.`);
+  }
+  try { return JSON.parse(text); } catch {
+    throw new Error(`${file} est abîmé (JSON invalide) : rien n'a été modifié, répare ou restaure ce fichier.`);
+  }
 }
 function writeJSON(file, value) {
   const tmp = `${file}.${process.pid}.tmp`;

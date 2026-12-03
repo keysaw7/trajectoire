@@ -73,8 +73,11 @@ if [ -d "$APP_DIR/.git" ]; then
 else
   git clone -q --branch "$BRANCH" "$REPO" "$APP_DIR"
 fi
-chown -R root:root "$APP_DIR"
+# Le code appartient à root (l'app ne peut pas le modifier) ; data/ appartient à l'app, et à elle seule.
+# Attention : jamais de chown -R sur tout le dossier, sinon l'app ne peut plus lire les comptes.
+find "$APP_DIR" -path "$APP_DIR/data" -prune -o -exec chown root:root {} +
 install -d -m 700 -o "$APP_USER" -g "$APP_USER" "$APP_DIR/data"
+chown -R "$APP_USER:$APP_USER" "$APP_DIR/data"
 echo "Version : $(git -C "$APP_DIR" log -1 --format='%h %s')"
 
 # ---------- 3. Service systemd ----------
