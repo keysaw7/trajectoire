@@ -7,6 +7,8 @@ const crypto = require('crypto');
 
 const root = __dirname;
 const port = Number(process.env.PORT) || 5173;
+// Par défaut, seule la machine elle-même peut joindre le serveur (en ligne, Caddy ou nginx est devant).
+const host = process.env.HOST || '127.0.0.1';
 const DATA = path.join(root, 'data');
 const STATES = path.join(DATA, 'states');
 const USERS_FILE = path.join(DATA, 'users.json');
@@ -139,7 +141,14 @@ const attempts = new Map(); // clé (ip|e-mail) → { count, until }
 const MAX_ATTEMPTS = 5;
 const LOCK_MS = 15 * 60 * 1000;
 
-function throttleKey(req, email) { return `${req.socket.remoteAddress}|${email}`; }
+/** IP du visiteur ; derrière le proxy local, c'est la dernière entrée de X-Forwarded-For (ajoutée par le proxy). */
+function clientIp(req) {
+  const ip = req.socket.remoteAddress || '';
+  const fwd = req.headers['x-forwarded-for'];
+  if (fwd && /^(127\.|::1$|::ffff:127\.)/.test(ip)) return fwd.split(',').pop().trim();
+  return ip;
+}
+function throttleKey(req, email) { return `${clientIp(req)}|${email}`; }
 function isLocked(key) {
   const a = attempts.get(key);
   return a && a.count >= MAX_ATTEMPTS && a.until > Date.now();
@@ -259,4 +268,4 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': entry[1], 'Cache-Control': 'no-cache' });
     res.end(data);
   });
-}).listen(port, () => console.log(`Trajectoire → http://localhost:${port}`));
+}).listen(port, host, () => console.log(`Trajectoire → http://${host === '127.0.0.1' ? 'localhost' : host}:${port}`));
