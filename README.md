@@ -30,6 +30,12 @@ En ligne : **https://trajectoire.proximadeus.tech**
 
 Il n'y a pas encore de réinitialisation du mot de passe par e-mail.
 
+### En app sur iPhone et iPad
+
+Ouvrir le site dans Safari, toucher **Partager**, puis **Sur l'écran d'accueil**. Trajectoire s'ouvre alors en plein écran, sans la barre de Safari, avec son icône. Sur Android, Chrome propose **Installer l'application**.
+
+L'app installée garde ses propres cookies : il faut s'y connecter une première fois. Elle a besoin du réseau, car les objectifs sont enregistrés sur le serveur.
+
 ## Lancer en local
 
 Il faut Node.js 22 ou plus. Aucune dépendance à installer.
@@ -67,6 +73,7 @@ La [CI GitHub](.github/workflows/ci.yml) les exécute à chaque push et à chaqu
 
 ```
 index.html            la page (barre latérale, tableau, profil, connexion)
+manifest.webmanifest  nom, icônes et affichage de l'app installée sur l'écran d'accueil
 style.css             le style, clair et sombre
 app.js                l'interface : graphe, rendu, vagues, zoom, comptes, profil
 serve.js              le serveur Node sans dépendance : fichiers, comptes, sessions, données
@@ -114,7 +121,7 @@ Commandes utiles sur le VPS :
 - **Sessions** : cookie `HttpOnly`, `SameSite=Lax`, et `Secure` en HTTPS. Elles durent 30 jours.
 - **Écritures** : refusées sans l'en-tête `X-Requested-With` de l'app (protection CSRF).
 - **Connexion** : 5 échecs par visiteur et par e-mail bloquent 15 minutes. Un e-mail inconnu prend autant de temps à refuser qu'un mauvais mot de passe.
-- **Fichiers servis** : seuls `index.html`, `app.js`, `style.css` et les icônes. Les données et le code du serveur ne sont jamais accessibles.
+- **Fichiers servis** : seuls `index.html`, `app.js`, `style.css`, le manifeste et les icônes. Les données et le code du serveur ne sont jamais accessibles.
 
 ## Licence
 

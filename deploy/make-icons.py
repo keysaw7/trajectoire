@@ -7,7 +7,7 @@ Reprend la marque de la barre latérale (style.css, .brand-mark) : un dégradé 
 « iris » et un reflet blanc en haut à gauche. Écrit dans icons/ :
   favicon-32.png, favicon-64.png   onglet du navigateur (fond transparent)
   apple-touch-icon.png (180)       écran d'accueil iPhone/iPad (fond plein)
-  icon-512.png                     grande taille (partage, Android)
+  icon-192.png, icon-512.png       app installée (manifeste : Android, partage)
 """
 import math
 import os
@@ -124,7 +124,8 @@ def main():
         ('favicon-32.png', 32, dict(orb_ratio=0.94)),
         ('favicon-64.png', 64, dict(orb_ratio=0.94)),
         ('apple-touch-icon.png', 180, dict(orb_ratio=0.66, background=INK, glow=True, dots=True, ss=3)),
-        ('icon-512.png', 512, dict(orb_ratio=0.66, background=INK, glow=True, dots=True, ss=2)),
+        ('icon-192.png', 192, dict(orb_ratio=0.66, background=INK, glow=True, dots=True, ss=3)),
+    ('icon-512.png', 512, dict(orb_ratio=0.66, background=INK, glow=True, dots=True, ss=2)),
     ]
     for name, size, opts in jobs:
         path = os.path.join(out, name)

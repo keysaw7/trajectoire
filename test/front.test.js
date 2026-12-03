@@ -46,3 +46,18 @@ test('chaque icône déclarée dans index.html existe', () => {
   assert.ok(hrefs.length >= 2);
   for (const href of hrefs) assert.ok(fs.existsSync(path.join(__dirname, '..', href)), href);
 });
+
+test('le manifeste de l’app installable est valide et ses icônes sont servies', () => {
+  const manifest = JSON.parse(read('manifest.webmanifest'));
+  const server = read('serve.js');
+  assert.match(html, /<link rel="manifest" href="manifest\.webmanifest">/);
+  assert.match(server, /'\/manifest\.webmanifest': \['manifest\.webmanifest', 'application\/manifest\+json/);
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.start_url, '/');
+  const sizes = new Set(manifest.icons.map((i) => i.sizes));
+  assert.ok(sizes.has('192x192') && sizes.has('512x512'), 'Android demande 192 et 512');
+  for (const icon of manifest.icons) {
+    assert.ok(fs.existsSync(path.join(__dirname, '..', icon.src)), icon.src);
+    assert.ok(server.includes(`'${icon.src}': ['${icon.src.slice(1)}', 'image/png']`), `${icon.src} absent de PUBLIC`);
+  }
+});

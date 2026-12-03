@@ -28,7 +28,9 @@ const PUBLIC = {
   '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'],
   '/icons/favicon-64.png': ['icons/favicon-64.png', 'image/png'],
   '/icons/apple-touch-icon.png': ['icons/apple-touch-icon.png', 'image/png'],
+  '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'],
   '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'],
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
 };
 
 /* ---------- Stockage (fichiers JSON, écriture atomique) ---------- */

@@ -64,6 +64,15 @@
 
 * { box-sizing: border-box; }
 
+/* Zones sûres (encoche, barre d'accueil) : la page va jusqu'aux bords (viewport-fit=cover),
+ * seuls les contrôles s'en écartent. */
+:root {
+  --sa-t: env(safe-area-inset-top, 0px);
+  --sa-r: env(safe-area-inset-right, 0px);
+  --sa-b: env(safe-area-inset-bottom, 0px);
+  --sa-l: env(safe-area-inset-left, 0px);
+}
+
 html, body { height: 100%; overflow: hidden; } /* seul le tableau défile, jamais la page */
 
 body {
@@ -84,12 +93,12 @@ button { font: inherit; color: inherit; }
 /* ---------- Barre latérale ---------- */
 
 .sidebar {
-  width: 264px;
+  width: calc(264px + var(--sa-l));
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: 24px 14px;
+  padding: calc(24px + var(--sa-t)) 14px calc(24px + var(--sa-b)) calc(14px + var(--sa-l));
   background: var(--surface);
   border-right: 1px solid var(--line);
   overflow-y: auto;
@@ -267,8 +276,8 @@ button { font: inherit; color: inherit; }
 .menu-toggle {
   display: none;
   position: fixed;
-  top: 12px;
-  left: 12px;
+  top: calc(12px + var(--sa-t));
+  left: calc(12px + var(--sa-l));
   z-index: 30;
   width: 40px;
   height: 40px;
@@ -369,7 +378,7 @@ body.dragging-edge .act { opacity: 0 !important; pointer-events: none !important
 .hint {
   position: fixed;
   left: 50%;
-  bottom: 84px; /* au-dessus du zoom et du bouton « Nouvelle bulle » */
+  bottom: calc(84px + var(--sa-b)); /* au-dessus du zoom et du bouton « Nouvelle bulle » */
   transform: translate(-50%, 6px);
   z-index: 40;
   padding: 9px 16px;
@@ -661,8 +670,8 @@ body.moving-node .act { opacity: 0 !important; pointer-events: none !important; 
 
 .add-bubble {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  right: calc(24px + var(--sa-r));
+  bottom: calc(24px + var(--sa-b));
   z-index: 30;
   display: inline-flex;
   align-items: center;
@@ -693,8 +702,8 @@ body.moving-node .act { opacity: 0 !important; pointer-events: none !important; 
 
 .tip {
   position: fixed;
-  top: 18px;
-  right: 22px;
+  top: calc(18px + var(--sa-t));
+  right: calc(22px + var(--sa-r));
   z-index: 20;
   display: flex;
   align-items: center;
@@ -724,8 +733,8 @@ body.moving-node .act { opacity: 0 !important; pointer-events: none !important; 
 
 .zoom {
   position: fixed;
-  left: calc(264px + 24px);
-  bottom: 24px;
+  left: calc(264px + var(--sa-l) + 24px);
+  bottom: calc(24px + var(--sa-b));
   z-index: 30;
   display: flex;
   align-items: center;
@@ -843,9 +852,10 @@ body.profile-open .account-open { background: var(--surface-2); }
   top: 0;
   right: 0;
   bottom: 0;
-  left: 264px;
+  left: calc(264px + var(--sa-l));
   z-index: 32;
   overflow-y: auto;
+  padding: var(--sa-t) var(--sa-r) var(--sa-b) 0;
   background-color: var(--bg);
   background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.4px);
   background-size: 22px 22px;
@@ -1076,7 +1086,7 @@ body.signed-out .board { display: none; }
   z-index: 50;
   display: grid;
   place-items: center;
-  padding: 24px 16px;
+  padding: calc(24px + var(--sa-t)) calc(16px + var(--sa-r)) calc(24px + var(--sa-b)) calc(16px + var(--sa-l));
   overflow-y: auto;
   background-color: var(--bg);
   background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.4px);
@@ -1260,7 +1270,7 @@ body.signed-out .board { display: none; }
   .sidebar {
     position: fixed;
     inset: 0 auto 0 0;
-    padding-top: 66px;
+    padding-top: calc(66px + var(--sa-t));
     transform: translateX(-100%);
     transition: transform .22s, box-shadow .22s;
   }
@@ -1268,12 +1278,12 @@ body.signed-out .board { display: none; }
   /* menu ouvert : la barre passe au-dessus du zoom et du bouton, seul le bouton menu reste devant */
   .sidebar { z-index: 35; }
   .menu-toggle { z-index: 36; }
-  .add-bubble { right: 16px; bottom: 16px; }
-  .zoom { left: 16px; bottom: 16px; }
-  .tip { top: 16px; right: 14px; font-size: 12px; }
-  .hint { bottom: 78px; }
+  .add-bubble { right: calc(16px + var(--sa-r)); bottom: calc(16px + var(--sa-b)); }
+  .zoom { left: calc(16px + var(--sa-l)); bottom: calc(16px + var(--sa-b)); }
+  .tip { top: calc(16px + var(--sa-t)); right: calc(14px + var(--sa-r)); font-size: 12px; }
+  .hint { bottom: calc(78px + var(--sa-b)); }
   .auth-card { padding: 28px 20px 22px; border-radius: 24px; }
-  .profile { left: 0; }
+  .profile { left: 0; padding-left: var(--sa-l); }
   .profile-inner { padding: 72px 14px 56px; }
   .profile-close { top: 12px; right: 12px; }
   .profile-head { gap: 16px; margin-bottom: 24px; }

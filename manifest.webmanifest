@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Trajectoire",
+  "short_name": "Trajectoire",
+  "description": "Une feuille de route d'objectifs : de là où tu es jusqu'à là où tu veux aller, étape par étape.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#121119",
+  "theme_color": "#121119",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
