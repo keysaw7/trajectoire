@@ -40,3 +40,9 @@ test('les critères de mot de passe affichés correspondent à ceux du code', ()
   const inCode = new Set([...block.matchAll(/^\s+(\w+):/gm)].map((m) => m[1]));
   assert.deepEqual([...rules].sort(), [...inCode].sort());
 });
+
+test('chaque icône déclarée dans index.html existe', () => {
+  const hrefs = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(hrefs.length >= 2);
+  for (const href of hrefs) assert.ok(fs.existsSync(path.join(__dirname, '..', href)), href);
+});

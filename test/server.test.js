@@ -86,6 +86,13 @@ describe('serveur', () => {
     for (const url of ['/serve.js', '/data/users.json', '/data/sessions.json', '/../serve.js', '/test/server.test.js']) {
       assert.equal((await c.call('GET', url)).status, 404, url);
     }
+    for (const url of ['/favicon.ico', '/icons/favicon-32.png', '/icons/favicon-64.png', '/icons/apple-touch-icon.png', '/icons/icon-512.png']) {
+      const icon = await fetch(server.base + url);
+      assert.equal(icon.status, 200, url);
+      assert.equal(icon.headers.get('content-type'), 'image/png', url);
+      assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 4)], [0x89, 0x50, 0x4e, 0x47], url);
+    }
+    assert.equal((await c.call('GET', '/icons/../serve.js')).status, 404);
     const res = await c.call('GET', '/');
     assert.equal(res.headers.get('x-frame-options'), 'DENY');
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');

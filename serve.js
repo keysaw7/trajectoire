@@ -24,6 +24,11 @@ const PUBLIC = {
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/favicon.ico': ['icons/favicon-64.png', 'image/png'], // demandé d'office par les navigateurs
+  '/icons/favicon-32.png': ['icons/favicon-32.png', 'image/png'],
+  '/icons/favicon-64.png': ['icons/favicon-64.png', 'image/png'],
+  '/icons/apple-touch-icon.png': ['icons/apple-touch-icon.png', 'image/png'],
+  '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'],
 };
 
 /* ---------- Stockage (fichiers JSON, écriture atomique) ---------- */

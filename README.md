@@ -70,6 +70,8 @@ style.css             le style, clair et sombre
 app.js                l'interface : graphe, rendu, vagues, zoom, comptes, profil
 serve.js              le serveur Node sans dépendance : fichiers, comptes, sessions, données
 deploy/install.sh     installation et mise à jour sur un VPS
+deploy/make-icons.py  génère les icônes (orbe irisé du logo), sans dépendance
+icons/                favicon et icônes d'écran d'accueil
 test/                 tests (node:test)
 data/                 créé au premier lancement, jamais versionné
 ```
@@ -111,7 +113,7 @@ Commandes utiles sur le VPS :
 - **Sessions** : cookie `HttpOnly`, `SameSite=Lax`, et `Secure` en HTTPS. Elles durent 30 jours.
 - **Écritures** : refusées sans l'en-tête `X-Requested-With` de l'app (protection CSRF).
 - **Connexion** : 5 échecs par visiteur et par e-mail bloquent 15 minutes. Un e-mail inconnu prend autant de temps à refuser qu'un mauvais mot de passe.
-- **Fichiers servis** : seuls `index.html`, `app.js` et `style.css`. Les données et le code du serveur ne sont jamais accessibles.
+- **Fichiers servis** : seuls `index.html`, `app.js`, `style.css` et les icônes. Les données et le code du serveur ne sont jamais accessibles.
 
 ## Licence
 
