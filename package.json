@@ -1,0 +1,15 @@
+{
+  "name": "trajectoire",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Feuille de route d'objectifs : de l'état initial à l'objectif, bulle par bulle.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node serve.js",
+    "test": "node --test test/server.test.js test/front.test.js",
+    "check": "node --check serve.js && node --check app.js && bash -n deploy/install.sh"
+  }
+}

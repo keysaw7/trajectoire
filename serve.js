@@ -9,7 +9,7 @@ const root = __dirname;
 const port = Number(process.env.PORT) || 5173;
 // Par défaut, seule la machine elle-même peut joindre le serveur (en ligne, Caddy ou nginx est devant).
 const host = process.env.HOST || '127.0.0.1';
-const DATA = path.join(root, 'data');
+const DATA = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(root, 'data');
 const STATES = path.join(DATA, 'states');
 const USERS_FILE = path.join(DATA, 'users.json');
 const SESSIONS_FILE = path.join(DATA, 'sessions.json');
