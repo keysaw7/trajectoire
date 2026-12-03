@@ -103,6 +103,7 @@ function createGoal() {
 }
 
 function selectGoal(id) {
+  selectedId = null;
   state.currentId = id;
   save();
   closeMenu();
@@ -845,6 +846,43 @@ function retarget(g, a, b, c) {
 
 let drag = null;   // flèche en cours : déplacement d'une pointe (b défini) ou nouvelle flèche (b = null)
 let moving = null; // bulle en cours de déplacement
+
+/* ---------- Écran tactile ----------
+ * iOS n'envoie pas de dblclick, et toucher un texte éditable y ouvre aussitôt le clavier.
+ * Au doigt : un toucher sélectionne la bulle (ses boutons apparaissent), un nouveau toucher
+ * édite son texte, deux touchers rapprochés la valident. Deux touchers dans le vide créent une bulle. */
+const TAP_MS = 350;   // délai max entre les deux touchers d'un double-tap
+const TAP_SLOP = 10;  // tremblement toléré (px) : au-delà, c'est un glissé
+const TAP_DIST = 32;  // distance max entre les deux touchers
+let lastTap = null;   // { key, time, x, y, focused }
+let touchDoubleAt = -1e9;
+let selectedId = null;
+
+/** Ce toucher complète-t-il un double-tap sur `key` ? Retient sinon ce toucher comme premier. */
+function takeTap(key, x, y, allow = true) {
+  const now = performance.now();
+  const prev = lastTap;
+  const dbl = allow && prev && prev.key === key && now - prev.time < TAP_MS && Math.hypot(x - prev.x, y - prev.y) < TAP_DIST;
+  lastTap = dbl ? null : { key, time: now, x, y, focused: false };
+  if (dbl) touchDoubleAt = now;
+  return { dbl, prev };
+}
+
+/** Bulle sélectionnée au doigt (ses boutons restent visibles). */
+function selectNode(id) {
+  selectedId = id;
+  for (const n of canvas.querySelectorAll('.node.selected')) n.classList.remove('selected');
+  if (id) canvas.querySelector(`.node[data-id="${id}"]`)?.classList.add('selected');
+}
+
+/** Toucher bref (pas un glissé) : renvoie le point de contact, ou null. */
+function tapPoint(e, start) {
+  if (!start || e.touches.length || e.changedTouches.length !== 1) return null;
+  const p = e.changedTouches[0];
+  return Math.hypot(p.clientX - start.x, p.clientY - start.y) > TAP_SLOP ? null : p;
+}
+
+const recentTouchDouble = () => performance.now() - touchDoubleAt < 700;
 const hint = $('#hint');
 let flashTimer = 0;
 
@@ -938,7 +976,7 @@ function endDrag(cancel) {
 
 function pressNode(e, g, id, el, t) {
   const s = g.steps[id];
-  moving = { g, id, el, t, x0: e.clientX, y0: e.clientY, sx: s.x, sy: s.y, active: false };
+  moving = { g, id, el, t, x0: e.clientX, y0: e.clientY, sx: s.x, sy: s.y, active: false, touch: e.pointerType !== 'mouse' };
 }
 
 function moveNode(e) {
@@ -946,7 +984,7 @@ function moveNode(e) {
   const dx = e.clientX - m.x0;
   const dy = e.clientY - m.y0;
   if (!m.active) {
-    if (Math.hypot(dx, dy) < 4) return;
+    if (Math.hypot(dx, dy) < (m.touch ? TAP_SLOP : 4)) return;
     m.active = true;
     document.activeElement?.blur?.();
     m.el.classList.add('moving');
@@ -1021,8 +1059,8 @@ function endNode(cancel) {
     if (cancel) { m.g.steps[m.id].x = m.sx; m.g.steps[m.id].y = m.sy; }
     else { makeRoom(m.g, m.id); touch(m.g); }
     renderAll();
-  } else if (!cancel) {
-    focusText(m.t); // simple clic : édition du texte
+  } else if (!cancel && !m.touch) {
+    focusText(m.t); // simple clic : édition du texte (au doigt, voir le toucher dans nodeEl)
   }
 }
 
@@ -1272,6 +1310,7 @@ function nodeEl(g, id, n, { label, text, placeholder, actions, data }) {
   el.className = `node node-${n.kind}`;
   if (data?.done) el.classList.add('done');
   if (data?.deadline) el.classList.add('has-deadline');
+  if (id === selectedId) el.classList.add('selected');
   el.dataset.id = id;
   el.style.left = n.x + 'px';
   el.style.top = n.top + 'px';
@@ -1339,26 +1378,28 @@ function nodeEl(g, id, n, { label, text, placeholder, actions, data }) {
 
     // Double-clic n'importe où sur la bulle : valider / dévalider
     el.addEventListener('dblclick', (e) => {
-      if (e.target.closest('button')) return;
+      if (e.target.closest('button, input') || recentTouchDouble()) return;
       e.preventDefault();
       window.getSelection()?.removeAllRanges();
       document.activeElement?.blur();
       toggleDone(g, data, el);
     });
 
-    // Échéance : sélecteur de date natif, caché, ouvert par la pastille ou le bouton calendrier
+    // Échéance : sélecteur de date natif, invisible, posé exactement sur la pastille ou le bouton
+    // calendrier. À la souris, le bouton l'ouvre (showPicker). Au doigt, on touche le champ
+    // lui-même : c'est la seule façon fiable d'ouvrir le calendrier d'iOS.
     const input = document.createElement('input');
     input.type = 'date';
     input.className = 'date-input';
     input.tabIndex = -1;
-    input.setAttribute('aria-hidden', 'true');
+    input.setAttribute('aria-label', data.deadline ? 'Modifier l’échéance' : 'Ajouter une échéance');
     input.value = data.deadline || '';
     input.addEventListener('change', () => {
+      if ((input.value || null) === (data.deadline || null)) return;
       data.deadline = input.value || null;
       touch(g);
       renderAll();
     });
-    el.append(input);
 
     if (data.deadline) {
       const info = deadlineInfo(data);
@@ -1384,7 +1425,10 @@ function nodeEl(g, id, n, { label, text, placeholder, actions, data }) {
           openPicker(input);
         }
       });
-      el.append(chip);
+      const field = document.createElement('span');
+      field.className = 'date-field';
+      field.append(chip, input);
+      el.append(field);
     } else {
       const add = document.createElement('button');
       add.type = 'button';
@@ -1394,7 +1438,8 @@ function nodeEl(g, id, n, { label, text, placeholder, actions, data }) {
       add.innerHTML = ICON_CAL;
       add.addEventListener('mousedown', (e) => e.preventDefault());
       add.addEventListener('click', (e) => { e.stopPropagation(); openPicker(input); });
-      el.append(add);
+      input.classList.add('at-act');
+      el.append(add, input);
     }
   }
 
@@ -1427,20 +1472,54 @@ function nodeEl(g, id, n, { label, text, placeholder, actions, data }) {
     // Glisser la bulle la déplace ; un simple clic met le texte en édition.
     const editing = (e) => t.contains(e.target) && document.activeElement === t;
     el.addEventListener('mousedown', (e) => {
-      if (e.target.closest('button')) return;
+      if (e.target.closest('button, input')) return;
       if (e.detail >= 2 || !editing(e)) e.preventDefault(); // pas de sélection de mot au double-clic
     });
     el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.target.closest('button') || editing(e)) return;
+      if (e.button !== 0 || e.target.closest('button, input') || editing(e)) return;
       pressNode(e, g, id, el, t);
     });
   } else {
     // Cliquer n'importe où dans le nœud met le texte en édition.
     el.addEventListener('mousedown', (e) => {
-      if (data && e.detail >= 2 && !e.target.closest('button')) { e.preventDefault(); return; }
+      if (e.target.closest('button, input')) return;
+      if (data && e.detail >= 2) { e.preventDefault(); return; }
       if (e.target === el || e.target === lab) { e.preventDefault(); focusText(t); }
     });
   }
+
+  // Au doigt (voir « Écran tactile ») : sélectionner, éditer, valider par double-tap.
+  let touchStart = null;
+  el.addEventListener('touchstart', (e) => {
+    const p = e.touches[0];
+    touchStart = e.touches.length === 1 && !e.target.closest('button, input') ? { x: p.clientX, y: p.clientY } : null;
+  }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    const p = tapPoint(e, touchStart);
+    touchStart = null;
+    if (!p) return;
+    const editingNow = document.activeElement === t;
+    // Pendant l'édition, deux touchers rapides sélectionnent un mot (iOS) : on ne valide que si
+    // le premier toucher est celui qui vient d'ouvrir l'édition.
+    const { dbl, prev } = takeTap(id, p.clientX, p.clientY, !!data);
+    if (dbl && (!editingNow || prev.focused)) {
+      e.preventDefault();
+      t.blur();
+      window.getSelection()?.removeAllRanges();
+      selectNode(null);
+      toggleDone(g, data, el);
+      return;
+    }
+    if (editingNow && t.contains(e.target)) return; // curseur placé par iOS
+    e.preventDefault(); // pas de clavier, de clic ni de zoom natifs : on décide
+    if (!data || selectedId === id) {
+      focusText(t);
+      lastTap.focused = true;
+    } else {
+      document.activeElement?.blur?.();
+      selectNode(id);
+    }
+  }, { passive: false });
 
   return el;
 }
@@ -1617,10 +1696,32 @@ $('#emptyNewGoal').addEventListener('click', createGoal);
 addBubbleBtn.addEventListener('click', () => createBubble());
 // Double-clic dans le vide : nouvelle bulle à cet endroit
 canvas.addEventListener('dblclick', (e) => {
-  if (e.target !== canvas) return;
+  if (e.target !== canvas || recentTouchDouble()) return;
   const rect = canvas.getBoundingClientRect();
   createBubble((e.clientX - rect.left) / zoom, (e.clientY - rect.top) / zoom);
 });
+
+// Au doigt : deux touchers dans le vide créent une bulle, un toucher désélectionne.
+let boardTouch = null;
+board.addEventListener('touchstart', (e) => {
+  const p = e.touches[0];
+  boardTouch = e.touches.length === 1 && !e.target.closest('.node, button, .zoom, input') ? { x: p.clientX, y: p.clientY } : null;
+}, { passive: true });
+board.addEventListener('touchend', (e) => {
+  const p = tapPoint(e, boardTouch);
+  boardTouch = null;
+  if (!p || !current()) return;
+  const onCanvas = e.target === canvas;
+  const { dbl } = takeTap('vide', p.clientX, p.clientY, onCanvas);
+  if (dbl) {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    createBubble((p.clientX - rect.left) / zoom, (p.clientY - rect.top) / zoom);
+    return;
+  }
+  selectNode(null);
+  if (document.activeElement?.closest?.('.node')) document.activeElement.blur();
+}, { passive: false });
 
 let resizeTimer;
 new ResizeObserver(() => {
@@ -2074,6 +2175,17 @@ $('#deleteForm').addEventListener('submit', async (e) => {
   setAuthMode('login');
   showAuth('Ton compte et tes objectifs ont été supprimés.');
 });
+
+// L'astuce en haut à droite parle de toucher sur les écrans tactiles.
+const touchUI = window.matchMedia('(hover: none) and (pointer: coarse)');
+function updateTip() {
+  const tip = $('#tip');
+  tip.lastChild.textContent = touchUI.matches
+    ? 'Touche deux fois une bulle pour la valider'
+    : 'Double-clic sur une bulle pour la valider';
+}
+updateTip();
+touchUI.addEventListener?.('change', updateTip);
 
 async function boot() {
   const me = await api('GET', '/api/me');
