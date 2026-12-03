@@ -397,8 +397,9 @@ function renderBoard() {
 
   canvas.append(renderHandles(g, geo, W, H));
 
-  // Premier affichage d'un objectif : on le cadre en entier si c'est un gros projet.
-  if (!zoomByGoal.has(g.id)) zoomByGoal.set(g.id, fitZoom());
+  // Premier affichage d'un objectif : on le cadre en hauteur si c'est un gros projet (en largeur,
+  // les bulles deviendraient illisibles sur téléphone ; « Tout voir » et le pincement vont plus loin).
+  if (!zoomByGoal.has(g.id)) zoomByGoal.set(g.id, clampZoom(Math.min(1, board.clientHeight / layout.H)));
   zoom = clampZoom(zoomByGoal.get(g.id)); // le projet a pu rétrécir depuis
   zoomByGoal.set(g.id, zoom);
   applyZoom();
@@ -1566,15 +1567,18 @@ function focusNode(id) {
 const stage = $('#stage');
 const zoomBox = $('#zoom');
 const zoomLabel = $('#zoomReset');
-const ZOOM_MIN = 0.2;
+const ZOOM_MIN = 0.1;
 const ZOOM_MAX = 1.6;
 const zoomByGoal = new Map();
 let zoom = 1;
 let zoomAnim = 0;
 
-/** Dézoom max : l'objectif final reste collé en haut de l'écran (pas de vide au-dessus),
- *  la planète en bas. Un projet qui tient à l'écran ne se dézoome donc pas. */
-const minZoom = () => (layout.H ? Math.min(1, Math.max(ZOOM_MIN, board.clientHeight / layout.H)) : ZOOM_MIN);
+/** Dézoom max : jusqu'à voir tout le projet, en hauteur ET en largeur (sur téléphone, c'est
+ *  souvent la largeur qui déborde). La planète reste posée en bas. Un projet qui tient déjà
+ *  à l'écran ne se dézoome pas. */
+const minZoom = () => (layout.H
+  ? Math.min(1, Math.max(ZOOM_MIN, Math.min(board.clientHeight / layout.H, board.clientWidth / layout.W)))
+  : ZOOM_MIN);
 const clampZoom = (z) => Math.min(ZOOM_MAX, Math.max(minZoom(), z));
 
 /** Zoom qui fait tenir tout l'objectif à l'écran (jamais au-delà de 100 %). */
@@ -1646,7 +1650,7 @@ function animateZoom(target) {
   zoomAnim = requestAnimationFrame(step);
 }
 
-const ZOOM_STEPS = [0.2, 0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.6];
+const ZOOM_STEPS = [0.1, 0.15, 0.2, 0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.6];
 const zoomStep = (dir) => {
   const list = dir > 0 ? ZOOM_STEPS : [...ZOOM_STEPS].reverse();
   return list.find((z) => (dir > 0 ? z > zoom + 0.01 : z < zoom - 0.01)) ?? zoom;
