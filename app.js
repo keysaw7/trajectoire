@@ -190,6 +190,13 @@ function newStep(g, x = 0, y = 0) {
 
 /** Nettoie un objectif (données anciennes ou abîmées) : retire les liens invalides ou en double. */
 function normalize(g) {
+  for (const s of Object.values(g.steps)) {
+    if ('k' in s) {
+      const k = Number(s.k);
+      if (!Number.isFinite(k) || Math.abs(k - 1) < 1e-3) delete s.k;
+      else s.k = Math.round(Math.min(K_MAX, Math.max(K_MIN, k)) * 100) / 100;
+    }
+  }
   const ids = new Set([START, GOAL, ...Object.keys(g.steps)]);
   g.edges = (g.edges || []).filter(([a, b]) =>
     ids.has(a) && ids.has(b) && a !== b && a !== GOAL && b !== START);
@@ -249,6 +256,10 @@ function computeRows(g) {
 
 const D = 140;          // diamètre d'une étape
 const R = D / 2;
+// Taille choisie d'une bulle (s.k) : tout y passe à l'échelle (texte, intitulé, échéance), sauf les boutons.
+const K_MIN = 0.65;     // ≈ 90 px de diamètre
+const K_MAX = 2.85;     // ≈ 400 px
+const stepScale = (s) => (Number.isFinite(s.k) ? Math.min(K_MAX, Math.max(K_MIN, s.k)) : 1);
 const COL = D + 56;     // espacement horizontal
 const GOAL_H = 110;
 const START_H = 120;
@@ -450,7 +461,16 @@ function textLines(text, width) {
   return Math.max(1, Math.round(measurer.scrollHeight / LINE_H));
 }
 
+/** Taille affichée d'une bulle : celle que demande son texte, à l'échelle choisie. Toutes les tailles
+ *  de police de la bulle suivent la même échelle (CSS --k), donc le texte se coupe pareil. */
 function stepSize(s) {
+  const base = baseStepSize(s);
+  const k = stepScale(s);
+  if (k === 1) return base;
+  return { w: Math.round(base.w * k), h: Math.round(base.h * k), pad: Math.round(base.pad * k) };
+}
+
+function baseStepSize(s) {
   const text = (s.text || '').trim();
   const dl = !!s.deadline;
   if (!text) return { w: D, h: D, pad: 18 };
@@ -1031,7 +1051,7 @@ function makeRoom(g, id) {
 }
 
 /** Pendant la saisie : la bulle se redimensionne, ses voisines s'écartent et les flèches suivent. */
-function resizeStep(g, id, el) {
+function resizeStep(g, id, el, { room = true } = {}) {
   const s = g.steps[id];
   const old = lastGeo[id];
   const geo = stepGeo(s);
@@ -1043,13 +1063,96 @@ function resizeStep(g, id, el) {
   el.style.paddingInline = geo.pad + 'px';
   const wave = el.querySelector('.wave');
   if (wave) wave.replaceChildren(makeWave(geo.w - 4, geo.h - 4, id, false));
-  for (const mid of makeRoom(g, id)) {
+  if (room) for (const mid of makeRoom(g, id)) {
     const mg = stepGeo(g.steps[mid]);
     lastGeo[mid] = mg;
     const mel = canvas.querySelector(`.node[data-id="${mid}"]`);
     if (mel) mel.style.left = mg.x + 'px';
   }
   redrawEdges(g);
+}
+
+/* ---------- Taille des bulles : on attrape leur bord ----------
+ * N'importe où sur le contour (cercle ou pilule), sauf sur les boutons. Tirer vers l'extérieur
+ * agrandit la bulle autour de son centre, vers l'intérieur la rétrécit. */
+let resizing = null;
+const RIM_MOUSE = 9;   // largeur de la zone attrapable, vers l'intérieur du bord (px écran)
+const RIM_TOUCH = 20;  // au doigt, plus large
+
+/** Distance (px écran) entre le point et le bord de la bulle, comptée vers l'intérieur. */
+function rimDepth(e, el) {
+  const r = el.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const rad = Math.min(r.width, r.height) / 2;
+  const half = Math.max(0, r.width / 2 - rad); // demi-longueur de la partie droite d'une pilule
+  const dx = Math.max(0, Math.abs(e.clientX - cx) - half);
+  return rad - Math.hypot(dx, e.clientY - cy);
+}
+
+function onRim(e, el) {
+  const depth = rimDepth(e, el);
+  return depth >= -2 && depth <= (e.pointerType === 'mouse' ? RIM_MOUSE : RIM_TOUCH);
+}
+
+function rimCursor(e, el) {
+  const r = el.getBoundingClientRect();
+  const a = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2));
+  const oct = ((Math.round(a / (Math.PI / 4)) % 4) + 4) % 4; // 0 →, 1 ↘, 2 ↓, 3 ↙
+  return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][oct];
+}
+
+function pressRim(e, g, id, el, t) {
+  const r = el.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  resizing = {
+    g, id, el, t, cx, cy, x0: e.clientX, y0: e.clientY,
+    d0: Math.max(8, Math.hypot(e.clientX - cx, e.clientY - cy)),
+    k0: stepScale(g.steps[id]), had: 'k' in g.steps[id],
+    active: false, touch: e.pointerType !== 'mouse', cursor: rimCursor(e, el),
+  };
+}
+
+function moveRim(e) {
+  const m = resizing;
+  if (!m.active) {
+    if (Math.hypot(e.clientX - m.x0, e.clientY - m.y0) < (m.touch ? TAP_SLOP : 3)) return;
+    m.active = true;
+    document.activeElement?.blur?.();
+    m.el.classList.add('resizing', 'rim-hot');
+    document.body.classList.add('resizing-node');
+    document.body.style.setProperty('--rim-cursor', m.cursor);
+  }
+  const s = m.g.steps[m.id];
+  let k = m.k0 * Math.hypot(e.clientX - m.cx, e.clientY - m.cy) / m.d0;
+  k = Math.min(K_MAX, Math.max(K_MIN, k));
+  if (Math.abs(k - 1) < 0.06) k = 1; // la taille normale « aimante »
+  k = Math.round(k * 100) / 100;
+  if (k === 1) delete s.k; else s.k = k;
+  m.el.style.setProperty('--k', k);
+  resizeStep(m.g, m.id, m.el, { room: false });
+}
+
+function endRim(cancel) {
+  const m = resizing;
+  resizing = null;
+  document.body.classList.remove('resizing-node');
+  m.el.classList.remove('resizing');
+  if (!m.active) {
+    if (!cancel && !m.touch) focusText(m.t); // simple clic sur le bord : comme un clic sur la bulle
+    return;
+  }
+  const s = m.g.steps[m.id];
+  if (cancel) {
+    if (m.had) s.k = m.k0; else delete s.k;
+  } else {
+    // une bulle agrandie ne doit pas passer sous l'objectif final
+    s.y = Math.round(Math.max(s.y, layout.goalBottom + stepSize(s).h / 2 + 16));
+    makeRoom(m.g, m.id);
+    touch(m.g);
+  }
+  renderAll();
 }
 
 function endNode(cancel) {
@@ -1069,19 +1172,23 @@ function endNode(cancel) {
 window.addEventListener('pointermove', (e) => {
   if (drag) moveDrag(e);
   else if (moving) moveNode(e);
+  else if (resizing) moveRim(e);
 });
 window.addEventListener('pointerup', () => {
   if (drag) endDrag(false);
   else if (moving) endNode(false);
+  else if (resizing) endRim(false);
 });
 window.addEventListener('pointercancel', () => {
   if (drag) endDrag(true);
   else if (moving) endNode(true);
+  else if (resizing) endRim(true);
 });
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (drag) endDrag(true);
   else if (moving) endNode(true);
+  else if (resizing) endRim(true);
 });
 
 const ICON_X =
@@ -1330,6 +1437,7 @@ function nodeEl(g, id, n, { label, text, placeholder, actions, data }) {
   if (n.w) el.style.width = n.w + 'px';
   if (n.h) el.style.height = n.h + 'px';
   if (n.pad) el.style.paddingInline = n.pad + 'px';
+  if (n.kind === 'step' && data?.k) el.style.setProperty('--k', stepScale(data));
 
   const lab = document.createElement('div');
   lab.className = 'node-label';
@@ -1496,8 +1604,22 @@ function nodeEl(g, id, n, { label, text, placeholder, actions, data }) {
       if (e.detail >= 2 || !editing(e)) e.preventDefault(); // pas de sélection de mot au double-clic
     });
     el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.target.closest('button, input') || editing(e)) return;
+      if (e.button !== 0 || e.target.closest('button, input')) return;
+      if (onRim(e, el)) { pressRim(e, g, id, el, t); return; }
+      if (editing(e)) return;
       pressNode(e, g, id, el, t);
+    });
+    // À la souris, le bord s'éclaire et le curseur l'annonce : on peut l'attraper pour redimensionner.
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || moving || drag || resizing) return;
+      const hot = !e.target.closest('button, input') && onRim(e, el);
+      el.classList.toggle('rim-hot', hot);
+      el.style.cursor = hot ? rimCursor(e, el) : '';
+    });
+    el.addEventListener('pointerleave', () => {
+      if (resizing?.el === el) return;
+      el.classList.remove('rim-hot');
+      el.style.cursor = '';
     });
   } else {
     // Cliquer n'importe où dans le nœud met le texte en édition.
@@ -1697,6 +1819,7 @@ board.addEventListener('touchstart', (e) => {
   if (e.touches.length !== 2 || !current()) return;
   if (drag) endDrag(true);
   if (moving) endNode(true);
+  if (resizing) endRim(true);
   pinch = { d0: touchDist(e.touches) || 1, z0: zoom };
 }, { passive: true });
 board.addEventListener('touchmove', (e) => {

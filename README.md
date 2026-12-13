@@ -12,6 +12,7 @@ En ligne : **https://trajectoire.proximadeus.tech**
 - Les **flèches** relient les bulles : une étape peut en débloquer plusieurs, et plusieurs chemins peuvent mener au même endroit. Le bouton **+** au milieu d'une flèche insère une étape intermédiaire. On peut glisser la pointe d'une flèche vers une autre bulle.
 - Un **double-clic** valide une bulle, mais seulement si un chemin d'étapes déjà validées la relie à l'état initial. Si ce chemin est rompu plus tard, les bulles qui en dépendaient perdent leur validation.
 - **Au doigt** (iPhone, iPad) : un toucher sélectionne une bulle et affiche ses boutons, un nouveau toucher édite son texte, deux touchers rapides la valident. Deux touchers rapides dans le vide créent une bulle. Le calendrier des échéances est celui du téléphone.
+- On change la **taille d'une bulle** en attrapant son contour, n'importe où sauf sur ses boutons : vers l'extérieur elle grandit, vers l'intérieur elle rétrécit. Son texte suit. Près de la taille normale, elle s'y cale.
 - Chaque bulle et chaque objectif peut avoir une **échéance**.
 - Le **zoom** (Ctrl/Cmd + molette, pincement, `Ctrl +` / `Ctrl −` / `Ctrl 0`, `Maj 1` pour tout voir) permet de parcourir les grands projets.
 

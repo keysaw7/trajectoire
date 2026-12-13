@@ -437,17 +437,34 @@ body.dragging-edge .hint,
   user-select: none;
 }
 
-/* étapes */
+/* étapes — --k : taille choisie en attrapant le bord (tout suit, sauf les boutons) */
 .node-step {
+  --k: 1;
   width: 140px;
   height: 140px;
+  padding-block: calc(18px * var(--k));
   border-radius: 999px; /* cercle quand la bulle est carrée, pilule quand elle s'étire */
   cursor: grab;
   touch-action: none;
 }
 .node-step:hover { box-shadow: var(--shadow-lift); }
+.node-step .node-label { font-size: calc(11.5px * var(--k)); margin-bottom: calc(5px * var(--k)); }
+.node-step .date-field,
+.node-step > .deadline { margin-top: calc(7px * var(--k)); }
+.node-step .deadline {
+  gap: calc(4px * var(--k));
+  padding: calc(3px * var(--k)) calc(9px * var(--k));
+  font-size: calc(11.5px * var(--k));
+}
+.node-step .deadline svg { width: calc(12px * var(--k)); height: calc(12px * var(--k)); }
+.node-step .deadline-clear { font-size: calc(13px * var(--k)); }
+/* bord attrapable : il s'éclaire au survol et pendant le redimensionnement */
+.node-step.rim-hot { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft), var(--shadow-lift); }
+.node-step.resizing { z-index: 4; transition: none; }
+body.resizing-node, body.resizing-node * { cursor: var(--rim-cursor, nwse-resize) !important; user-select: none; }
+body.resizing-node .act { opacity: 0 !important; pointer-events: none !important; }
 .node-step .node-text {
-  font-size: 14.5px;
+  font-size: calc(14.5px * var(--k));
   font-weight: 500;
   line-height: 1.28;
   cursor: inherit;
