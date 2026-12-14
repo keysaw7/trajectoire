@@ -617,11 +617,7 @@ function anchor(n, tx, ty) {
     }
     return { x: n.x + ux * hi, y: n.cy + uy * hi };
   }
-  if (n.kind === 'goal') {
-    const inner = n.w / 2 - n.h / 2;
-    const x = Math.max(n.x - inner, Math.min(n.x + inner, tx));
-    return { x, y: n.bottom };
-  }
+  if (n.kind === 'goal') return goalAnchor(n, tx, ty);
   // état initial : le bord de l'astre, en direction de la cible, sans descendre sous la partie visible
   const dx = tx - n.x;
   const dy = ty - n.cy;
@@ -633,6 +629,24 @@ function anchor(n, tx, ty) {
     return { x: n.x + Math.sign(dx || 1) * xm, y: n.top + maxDepth };
   }
   return p;
+}
+
+/* Objectif final : les flèches arrivent n'importe où sur la moitié basse de son contour. Sous la
+ * partie droite, à la verticale de la bulle de départ ; plus loin sur le côté, sur l'arrondi, jusqu'à
+ * mi-hauteur (en s'arrêtant juste sous le bouton d'échéance, posé au milieu du bord droit). */
+const GOAL_MAX_ANGLE = (80 * Math.PI) / 180; // depuis la verticale, vers le côté
+
+function goalAnchor(n, tx, ty) {
+  const r = n.h / 2;
+  const cy = n.top + r;
+  const inner = n.w / 2 - r;
+  const dx = tx - n.x;
+  if (Math.abs(dx) <= inner) return { x: tx, y: n.bottom };
+  // sur l'arrondi : direction depuis le centre du bout arrondi, limitée à la moitié basse
+  const side = Math.sign(dx);
+  const ccx = n.x + side * inner;
+  const ang = Math.min(GOAL_MAX_ANGLE, Math.max(0, Math.atan2(Math.abs(tx - ccx), ty - cy)));
+  return { x: ccx + side * r * Math.sin(ang), y: cy + r * Math.cos(ang) };
 }
 
 function centerOf(n) {
@@ -652,7 +666,15 @@ function normalAt(n, p) {
     const l = Math.hypot(dx, dy) || 1;
     return { x: dx / l, y: dy / l };
   }
-  if (n.kind === 'goal') return { x: 0, y: 1 };
+  if (n.kind === 'goal') {
+    const r = n.h / 2;
+    const inner = n.w / 2 - r;
+    const qx = n.x + Math.max(-inner, Math.min(inner, p.x - n.x));
+    const dx = p.x - qx;
+    const dy = p.y - (n.top + r);
+    const l = Math.hypot(dx, dy);
+    return l < 1e-6 || Math.abs(p.x - n.x) <= inner + 1e-6 ? { x: 0, y: 1 } : { x: dx / l, y: dy / l };
+  }
   // état initial : normale de l'astre
   const dx = p.x - n.x;
   const dy = p.y - n.cy;
@@ -665,7 +687,9 @@ function edgeEnds(geo, a, b) {
   const A = geo[a];
   const B = geo[b];
   if (!A || !B) return null;
-  const cb = centerOf(B);
+  // vers l'objectif final, on vise son point d'arrivée (il dépend de la position de la bulle de départ)
+  const ca = centerOf(A);
+  const cb = B.kind === 'goal' ? goalAnchor(B, ca.x, ca.y) : centerOf(B);
   const p1 = anchor(A, cb.x, cb.y);
   const p2 = anchor(B, p1.x, p1.y);
   const n1 = normalAt(A, p1);
